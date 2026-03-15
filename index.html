@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GenieAi | Intelligent Assistant</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+        }
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+        :root { --bg: #0d0d0e; --panel: #161617; --accent: #3b82f6; --border: rgba(255,255,255,0.06); }
+        
+        html, body { background: var(--bg); color: #e5e7eb; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0; width: 100vw; height: 100%; overflow: hidden; position: fixed; }
+
+        /* Video Splash Screen */
+        #splash { position: fixed; inset: 0; background: #000; z-index: 2000; display: flex; align-items: center; justify-content: center; transition: opacity 0.8s ease; }
+        #splash video { width: 100%; height: 100%; object-fit: cover; }
+
+        .sidebar { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 500; width: 260px; background: var(--panel); border-right: 1px solid var(--border); }
+        .sidebar-hide { transform: translateX(-100%); }
+        .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 400; backdrop-filter: blur(4px); }
+
+        pre { background: #000 !important; padding: 0.8rem !important; border-radius: 8px; border: 1px solid var(--border); overflow-x: auto; position: relative; margin: 10px 0; font-size: 13px; }
+        .copy-btn { position: absolute; top: 5px; right: 5px; font-size: 9px; background: #222; padding: 3px 6px; border-radius: 4px; color: #aaa; border: 1px solid var(--border); z-index: 10; cursor: pointer; }
+        
+        .msg-user { background: var(--accent); color: white; border-radius: 18px 18px 4px 18px; max-width: 90%; padding: 10px 14px; font-size: 14px; align-self: flex-end; }
+        .msg-ai { font-size: 14px; line-height: 1.5; color: #d1d5db; }
+
+        /* Compact Mobile Input */
+        .input-shelf { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 12px 24px; background: linear-gradient(to top, var(--bg) 90%, transparent); z-index: 1000; }
+        .input-pill { background: var(--panel); border: 1px solid var(--border); border-radius: 24px; display: flex; align-items: flex-end; width: 100%; padding: 2px 6px; }
+        #u-in { flex: 1; background: transparent; border: none; outline: none; padding: 10px; color: white; font-size: 15px; resize: none; max-height: 120px; }
+        
+        .mic-active { color: #ef4444 !important; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .chip { background: rgba(255,255,255,0.03); border: 1px solid var(--border); padding: 10px 14px; border-radius: 15px; cursor: pointer; font-size: 12px; color: #9ca3af; display: flex; align-items: center; gap: 8px; }
+        .chip:active { background: var(--accent); color: white; scale: 0.95; }
+
+        .modal { display: none; position: fixed; inset: 0; z-index: 1500; background: rgba(0,0,0,0.9); align-items: center; justify-content: center; padding: 20px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="flex">
+
+    <div id="splash">
+        <video id="splash-v" autoplay muted playsinline>
+            <source src="Intro.mp4" type="video/mp4">
+        </video>
+    </div>
+
+    <div id="auth-modal" class="modal">
+        <div class="bg-[#1c1c1e] p-6 rounded-3xl w-full max-w-xs border border-white/10 shadow-2xl">
+            <h2 class="text-xl font-bold mb-4 text-center">GenieAi Auth</h2>
+            <div class="space-y-3">
+                <input type="email" id="auth-email" placeholder="Email" class="w-full bg-white/5 border border-white/10 p-3 rounded-xl outline-none text-white text-sm">
+                <input type="password" id="auth-pass" placeholder="Password" class="w-full bg-white/5 border border-white/10 p-3 rounded-xl outline-none text-white text-sm">
+                <button onclick="login()" class="w-full bg-blue-600 p-3 rounded-xl font-bold text-sm">Sign In</button>
+            </div>
+            <button onclick="closeModal()" class="w-full mt-4 text-[10px] text-gray-500 uppercase font-bold tracking-widest">Later</button>
+        </div>
+    </div>
+
+    <div id="sidebar-overlay" class="overlay" onclick="toggleSidebar()"></div>
+
+    <aside id="sidebar" class="sidebar sidebar-hide fixed lg:relative lg:translate-x-0 h-full flex flex-col p-4">
+        <div class="flex items-center justify-between mb-8 px-2">
+            <div class="flex items-center gap-2">
+                <div class="h-7 w-7 bg-blue-600 rounded-lg flex items-center justify-center text-white text-xs"><i class="fa-solid fa-wand-sparkles"></i></div>
+                <span class="font-bold text-base">GenieAi</span>
+            </div>
+            <button onclick="toggleSidebar()" class="lg:hidden text-gray-500"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="sidebar-content" class="flex-1 overflow-y-auto no-scrollbar space-y-2"></div>
+        <div class="pt-4 border-t border-white/5 space-y-2">
+            <button id="install-btn" style="display:none;" onclick="installApp()" class="w-full py-3 rounded-xl bg-blue-600/10 text-blue-500 text-[10px] font-bold uppercase border border-blue-500/20">Download App</button>
+            <div id="auth-section"></div>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-full relative overflow-hidden">
+        <header class="h-14 flex items-center justify-between px-4 border-b border-white/5 shrink-0 bg-[#0d0d0e]/80 backdrop-blur-md">
+            <button onclick="toggleSidebar()" class="text-gray-400"><i class="fa-solid fa-bars-staggered"></i></button>
+            <div id="header-avatar" class="h-8 w-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-[10px] text-gray-400">?</div>
+        </header>
+
+        <div id="chat-box" class="flex-1 overflow-y-auto px-4 md:px-[25%] pt-6 pb-40 no-scrollbar flex flex-col gap-6">
+            <div id="hero" class="text-center py-4">
+                <div class="h-14 w-14 bg-blue-600 rounded-2xl flex items-center justify-center text-white text-2xl mx-auto mb-4 shadow-xl shadow-blue-600/20"><i class="fa-solid fa-wand-sparkles"></i></div>
+                <h1 class="text-3xl font-bold mb-1">GenieAi</h1>
+                <p class="text-gray-500 text-xs mb-8">Developed by VI-HUB</p>
+                
+                <div class="grid grid-cols-2 gap-2 text-left">
+                    <div class="chip" onclick="quickAsk('Generate a unique funny video idea for YouTube')"><i class="fa-solid fa-lightbulb text-yellow-500"></i> Video Ideas</div>
+                    <div class="chip" onclick="quickAsk('Help me debug my Tailwind CSS code')"><i class="fa-solid fa-code text-blue-400"></i> Debug Code</div>
+                    <div class="chip" onclick="quickAsk('Plan my tasks for today as a developer')"><i class="fa-solid fa-list-check text-green-400"></i> Task Planner</div>
+                    <div class="chip" onclick="quickAsk('Write a professional email for a project')"><i class="fa-solid fa-envelope text-purple-400"></i> Prof. Email</div>
+                    <div class="chip" onclick="quickAsk('Translate this to English: ')"><i class="fa-solid fa-language text-pink-400"></i> Translator</div>
+                    <div class="chip" onclick="quickAsk('Summarize this long text: ')"><i class="fa-solid fa-file-lines text-orange-400"></i> Summarize</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-shelf">
+            <div class="max-w-4xl mx-auto flex items-center gap-2">
+                <div class="input-pill">
+                    <button onclick="document.getElementById('file-in').click()" class="h-10 w-8 text-gray-500 relative">
+                        <i class="fa-solid fa-paperclip text-base"></i>
+                        <span id="file-indicator" class="hidden absolute top-2 right-1 h-2 w-2 bg-green-500 rounded-full"></span>
+                    </button>
+                    <input type="file" id="file-in" class="hidden" onchange="handleFile(this)">
+                    
+                    <textarea id="u-in" rows="1" placeholder="Type a message..." oninput="autoGrow(this)"></textarea>
+                    
+                    <button id="mic-btn" onclick="toggleMic()" class="h-10 w-8 text-gray-500">
+                        <i class="fa-solid fa-microphone text-base"></i>
+                    </button>
+                </div>
+                
+                <button id="send-btn" onclick="handleSend()" class="h-12 w-12 bg-white text-black rounded-full flex items-center justify-center active:scale-90 transition shrink-0 shadow-lg">
+                    <i class="fa-solid fa-paper-plane text-lg"></i>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let conversations = JSON.parse(localStorage.getItem('genie_vault')) || {};
+        let sid = localStorage.getItem('active_sid') || `s_${Date.now()}`;
+        const WORKER_URL = 'https://genieai.ebuvick0.workers.dev/';
+        let deferredPrompt, recognition;
+
+        // Video Splash Handler
+        const v = document.getElementById('splash-v');
+        const s = document.getElementById('splash');
+        v.onended = () => { s.style.opacity='0'; setTimeout(()=>s.remove(), 800); };
+        // Fallback
+        setTimeout(() => { if(s) { s.style.opacity='0'; setTimeout(()=>s.remove(), 800); }}, 5000);
+
+        function handleFile(input) {
+            const ind = document.getElementById('file-indicator');
+            if (input.files[0]) ind.classList.remove('hidden');
+            else ind.classList.add('hidden');
+        }
+
+        function initVoice() {
+            window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (window.SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.onresult = (e) => {
+                    document.getElementById('u-in').value = e.results[0][0].transcript;
+                    autoGrow(document.getElementById('u-in'));
+                    toggleMic();
+                };
+                recognition.onend = () => document.getElementById('mic-btn').classList.remove('mic-active');
+            }
+        }
+
+        function toggleMic() {
+            const btn = document.getElementById('mic-btn');
+            if (btn.classList.contains('mic-active')) recognition.stop();
+            else { recognition.start(); btn.classList.add('mic-active'); }
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault(); deferredPrompt = e;
+            document.getElementById('install-btn').style.display = 'block';
+        });
+
+        async function installApp() {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            deferredPrompt = null;
+        }
+
+        function updateAuthUI() {
+            const isLogged = localStorage.getItem('genie_user') === 'true';
+            const area = document.getElementById('auth-section');
+            const avatar = document.getElementById('header-avatar');
+            if(isLogged) {
+                area.innerHTML = `<button onclick="logout()" class="w-full py-3 text-red-500 text-[10px] font-bold uppercase">Logout Device</button>`;
+                avatar.innerText = "V";
+                avatar.className = "h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-[10px] font-bold text-white";
+            } else {
+                area.innerHTML = `<button onclick="openModal()" class="w-full py-3 bg-white/5 border border-white/10 rounded-xl text-[10px] font-bold uppercase">Sign In</button>`;
+            }
+        }
+
+        async function handleSend() {
+            const input = document.getElementById('u-in');
+            const p = input.value.trim();
+            const file = document.getElementById('file-in').files[0];
+            if(!p && !file) return;
+
+            document.getElementById('hero')?.remove();
+            appendMsg('user', p + (file ? `\n(File: ${file.name})` : ""));
+            saveMsg(sid, 'user', p);
+
+            const btn = document.getElementById('send-btn');
+            btn.innerHTML = `<div class="w-4 h-4 border-2 border-black/20 border-t-black rounded-full animate-spin"></div>`;
+
+            try {
+                const response = await fetch(WORKER_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt: p, message: p })
+                });
+                const data = await response.json();
+                appendMsg('ai', data.content || data.reply);
+                saveMsg(sid, 'ai', data.content || data.reply);
+            } catch (err) {
+                appendMsg('ai', "⚠️ Server Offline.");
+            }
+            
+            btn.innerHTML = `<i class="fa-solid fa-paper-plane text-lg"></i>`;
+            input.value = "";
+            input.style.height = "auto";
+            document.getElementById('file-in').value = "";
+            document.getElementById('file-indicator').classList.add('hidden');
+        }
+
+        function appendMsg(role, text) {
+            const box = document.getElementById('chat-box');
+            const wrap = document.createElement('div');
+            wrap.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'} w-full`;
+            
+            if (role === 'user') {
+                wrap.innerHTML = `<div class="msg-user">${text}</div>`;
+            } else {
+                let html = marked.parse(text).replace(/<pre>/g, '<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button>');
+                wrap.innerHTML = `
+                    <div class="flex gap-3 w-full">
+                        <div class="h-6 w-6 bg-blue-600 rounded-md shrink-0 flex items-center justify-center text-white text-[8px] mt-1"><i class="fa-solid fa-wand-sparkles"></i></div>
+                        <div class="flex-1 overflow-hidden msg-ai">${html}</div>
+                    </div>`;
+            }
+            box.appendChild(wrap);
+            box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+            hljs.highlightAll();
+        }
+
+        window.openModal = () => document.getElementById('auth-modal').style.display = 'flex';
+        window.closeModal = () => document.getElementById('auth-modal').style.display = 'none';
+        window.login = () => { localStorage.setItem('genie_user', 'true'); location.reload(); };
+        window.logout = () => { localStorage.removeItem('genie_user'); location.reload(); };
+        window.toggleSidebar = () => document.getElementById('sidebar').classList.toggle('sidebar-hide');
+        window.quickAsk = (t) => { document.getElementById('u-in').value = t; handleSend(); };
+        window.copyCode = (b) => { navigator.clipboard.writeText(b.parentElement.querySelector('code').innerText); b.innerText="Done"; setTimeout(()=>b.innerText="Copy", 2000); };
+        window.autoGrow = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
+        
+        function saveMsg(id, r, c) { if(!conversations[id]) conversations[id]=[]; conversations[id].push({role:r, content:c}); localStorage.setItem('genie_vault', JSON.stringify(conversations)); renderHistory(); }
+        function renderHistory() {
+            const list = document.getElementById('sidebar-content');
+            list.innerHTML = `<button onclick="startNew()" class="w-full py-3 bg-white/5 border border-white/5 rounded-xl text-[9px] font-bold tracking-widest mb-4">+ NEW CHAT</button>`;
+            Object.keys(conversations).reverse().forEach(id => {
+                const div = document.createElement('div');
+                div.className = `p-3 rounded-xl truncate text-[11px] cursor-pointer mb-1 ${id === sid ? 'bg-blue-600/10 text-blue-400 border-l-2 border-blue-600' : 'text-gray-500'}`;
+                div.innerText = conversations[id][0]?.content.substring(0, 18) || "Chat";
+                div.onclick = () => { localStorage.setItem('active_sid', id); location.reload(); };
+                list.appendChild(div);
+            });
+        }
+        function startNew() { sid = `s_${Date.now()}`; localStorage.setItem('active_sid', sid); location.reload(); }
+        function resumeChat() { document.getElementById('hero')?.remove(); (conversations[sid] || []).forEach(m => appendMsg(m.role, m.content)); }
+        
+        initVoice();
+        updateAuthUI();
+        renderHistory();
+        if(conversations[sid]) resumeChat();
+    </script>
+</body>
+</html>
